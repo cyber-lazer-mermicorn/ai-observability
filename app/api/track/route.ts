@@ -12,7 +12,7 @@ export async function POST(req: NextRequest) {
     await logger.info('tracked', { event, value });
     metrics.record(event, value);
     return NextResponse.json({ ok: true, event, value });
-  } catch (err: any) {
-    return NextResponse.json({ ok: false, error: err?.message ?? 'unknown' }, { status: 500 });
+  } catch {
+    return NextResponse.json({ ok: false, error: 'Unable to record telemetry' }, { status: 500 });
   }
 }

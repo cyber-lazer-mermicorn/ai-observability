@@ -7,7 +7,22 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
       - run: npm ci
       - run: npm run typecheck
-      - run: npm run test
+      - run: npm run test -- --runInBand
+      - name: Build and serve real Next.js output without database credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+          unset NEXT_PUBLIC_SUPABASE_URL SUPABASE_SERVICE_ROLE_KEY
+          npm run build
+          test -s .next/BUILD_ID
+          node node_modules/next/dist/bin/next start -H 127.0.0.1 -p 37737 > "$RUNNER_TEMP/next.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          base=http://127.0.0.1:37737
+          curl --fail --silent --show-error --retry 20 --retry-connrefused --retry-delay 1 "$base/api/health" | jq -e '. == {"status":"ok","service":"ai-observability"}'
+          status=$(curl --silent --show-error -o "$RUNNER_TEMP/track.json" -w '%{http_code}' -H 'Content-Type: application/json' -d '{"event":"smoke","value":1}' "$base/api/track")
+          test "$status" = 500
+          jq -e '. == {"ok":false,"error":"Unable to record telemetry"}' "$RUNNER_TEMP/track.json"
