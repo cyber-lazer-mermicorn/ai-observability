@@ -2,7 +2,7 @@ import { POST } from '../app/api/track/route';
 
 jest.mock('@supabase/supabase-js', () => ({
   createClient: jest.fn(() => ({
-    from: jest.fn(() => ({ insert: jest.fn() })),
+    from: jest.fn(() => ({ insert: jest.fn().mockResolvedValue({ error: null }) })),
   })),
 }));
 

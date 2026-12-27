@@ -29,6 +29,11 @@ describe('Logger', () => {
     expect(insert.mock.calls[2][0]).toMatchObject({ level: 'error', message: 'bad', data: { error: 'kaboom' } });
   });
 
+  it('rejects database errors delivered in a fulfilled response', async () => {
+    insert.mockResolvedValueOnce({ error: { message: 'write rejected' } });
+    await expect(new Logger('x').info('event')).rejects.toThrow('write rejected');
+  });
+
   it('wraps insert failures with a clear message', async () => {
     insert.mockRejectedValueOnce(new Error('network down'));
 
@@ -59,6 +64,14 @@ describe('MetricsCollector', () => {
 
     expect(metrics.getAverage('missing')).toBe(0);
     expect(metrics.getP95('missing')).toBe(0);
+  });
+
+  it('retains a rejected metric for retry', async () => {
+    const metrics = new MetricsCollector();
+    metrics.record('latency', 13);
+    insert.mockResolvedValueOnce({ error: { message: 'write rejected' } });
+    await expect(metrics.flush()).rejects.toThrow('write rejected');
+    expect(metrics.getAverage('latency')).toBe(13);
   });
 
   it('flushes every metric and clears the buffer', async () => {
@@ -97,6 +110,15 @@ describe('Tracer', () => {
     expect(typeof row.duration).toBe('number');
     // The trace is closed on the next tick, so the duration is a real elapsed value.
     expect(row.duration).toBeGreaterThanOrEqual(0);
+  });
+
+  it('retains a rejected trace for retry', async () => {
+    const tracer = new Tracer();
+    tracer.startTrace('retry');
+    insert.mockResolvedValueOnce({ error: { message: 'write rejected' } });
+    await expect(tracer.endTrace('retry')).rejects.toThrow('write rejected');
+    await tracer.endTrace('retry');
+    expect(insert).toHaveBeenCalledTimes(2);
   });
 
   it('is a no-op for unknown traces', async () => {

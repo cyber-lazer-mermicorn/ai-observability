@@ -1,9 +1,18 @@
 import { createClient } from '@supabase/supabase-js';
 
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY!
-);
+// Building static routes must not initialize a network client. Only writes need it.
+function createTelemetryClient() {
+  return createClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.SUPABASE_SERVICE_ROLE_KEY!
+  );
+}
+
+let client: ReturnType<typeof createTelemetryClient> | undefined;
+
+function telemetryClient() {
+  return client ??= createTelemetryClient();
+}
 
 // Logger
 export class Logger {
@@ -39,13 +48,14 @@ export class Logger {
 
   private async log(level: string, message: string, data?: any) {
     try {
-      await supabase.from('logs').insert({
+      const { error } = await telemetryClient().from('logs').insert({
         level,
         context: this.context,
         message,
         data,
         timestamp: new Date().toISOString(),
       });
+      if (error) throw new Error(error.message);
     } catch (error: any) {
       throw new Error(`Log insert error: ${error?.message || 'Unknown error'}`);
     }
@@ -90,13 +100,14 @@ export class MetricsCollector {
   async flush() {
     try {
       for (const [metric, values] of this.metrics) {
-        await supabase.from('metrics').insert({
+        const { error } = await telemetryClient().from('metrics').insert({
           metric,
           values,
           avg: this.getAverage(metric),
           p95: this.getP95(metric),
           timestamp: new Date().toISOString(),
         });
+        if (error) throw new Error(error.message);
       }
       this.metrics.clear();
     } catch (error: any) {
@@ -133,12 +144,13 @@ export class Tracer {
       const trace = this.traces.get(traceId);
       if (trace) {
         const totalDuration = Date.now() - trace.start;
-        await supabase.from('traces').insert({
+        const { error } = await telemetryClient().from('traces').insert({
           trace_id: traceId,
           duration: totalDuration,
           spans: trace.spans,
           timestamp: new Date().toISOString(),
         });
+        if (error) throw new Error(error.message);
         this.traces.delete(traceId);
       }
     } catch (error: any) {

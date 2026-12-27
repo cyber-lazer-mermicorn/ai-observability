@@ -4,7 +4,7 @@
   "description": "AI monitoring, logging, and tracing",
   "scripts": {
     "dev": "next dev",
-    "build": "npm run typecheck",
+    "build": "next build",
     "start": "next start",
     "test": "jest",
     "typecheck": "tsc --noEmit"
